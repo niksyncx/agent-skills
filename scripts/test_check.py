@@ -50,8 +50,7 @@ PASSES = {
     "note in a code block": ("note", "Here it is:\n\n```\n" + NOTE + "\n```\nTell me if `x@example.com` should stay."),
     "note with bold labels": ("note", NOTE.replace("Status:", "**Status:**").replace("Next:", "**Next:**").replace("- Aina:", "- **Aina:**")),
     "a short question back": ("reply", "Which `profile_id` is it?"),
-    "text that was sent somewhere else": ("human", "Committed as a1b2c3d. Tests pass, nothing pushed, branch ready for review."),
-    "a word with a second meaning": ("human", "Rename `summer sale.png` before the import. It needs an underscore. Run 77001 read 1,204 rows, 50 of them empty, for SKU AB-101. See https://example.com/feed.csv."),
+    "a question back instead of a note": ("note", "Which run is it? The status of the last one is open."),
 }
 STOPS = {
     "long dash": ("change", "The feed stopped \u2014 the token expired.", "line 1: a long dash"),
@@ -63,7 +62,7 @@ STOPS = {
     "problem after a short intro": ("reply", "Here it is.\n\n---\n\nSet `mode`." + FILLER, "backticks"),
     "number only Claude said": ("reply", "It is 9,999.", "9,999"),
     "link from nowhere in an explanation": ("change", "See https://example.com/other.", "https://example.com/other"),
-    "link from nowhere": ("human", "See https://example.com/other.", "https://example.com/other"),
+    "link from nowhere": ("reply", "See https://example.com/other.", "https://example.com/other"),
     "dash in a quoted reply": ("reply", "Here:\n\n> Done \u2014 finally." + FILLER, "a long dash"),
     "too long": ("reply", "word " * 201, "201 words"),
     "backticks": ("reply", "Set `mode`." + FILLER, "backticks"),
@@ -78,8 +77,6 @@ STOPS = {
     "section missing": ("note", NOTE.replace("Assumed:", "Guess:"), "no Assumed section"),
     "step without an owner": ("note", NOTE.replace("- Aina: ask", "- Ask"), "does not start with who does it"),
     "shop address": ("note", NOTE + " kedai.myshopify.com", "Mask it"),
-    "lost number": ("human", "Rename `summer sale.png` before the import. Rows were empty. See https://example.com/feed.csv.", "77001"),
-    "stock phrase": ("human", "In today's fast-paced world, rename it before the import, and see which SKU is empty.", "stock phrase"),
 }
 
 failed = []

@@ -1,13 +1,11 @@
 {
   "name": "syncx",
-  "description": "Syncx writing skills for Claude Code. support-reply turns a finished investigation into a reply the customer can act on. internal-note writes it up for the team, keeping what is proven apart from what is assumed. explain-change walks through a diff, branch or PR as plain text. human is the last pass over any draft: it fixes dashes, curly quotes and invisible characters and lists stock phrases to reword.",
+  "description": "Syncx writing skills for Claude Code. support-reply turns a finished investigation into a reply the customer can act on. internal-note writes it up for the team, keeping what is proven apart from what is assumed. explain-change walks through a diff, branch or PR as plain text. A script checks every finished answer against the house rules.",
   "author": {
     "name": "Syncx"
   },
   "keywords": [
     "writing",
-    "humanize",
-    "em-dash",
     "support",
     "stock-sync",
     "support-reply",

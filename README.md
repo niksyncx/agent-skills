@@ -1,27 +1,26 @@
 # Syncx agent skills
 
-Four Claude Code skills for the writing we do every day. They draft, you send.
+Three Claude Code skills for the writing we do every day. They draft, you send.
+A small script cleans up any other text, [without Claude](#clean-a-text-without-claude).
 
 | command | what it does |
 |---|---|
 | `/support-reply` | Turns a finished investigation into a customer reply. 200 words at most, cause first, split by who fixes it. |
 | `/internal-note` | Writes the same investigation up for the team: status, proven, assumed, next. |
 | `/explain-change` | Explains a diff, branch or PR as plain text, for a reviewer or for somebody who does not read code. |
-| `/human` | Cleans up a draft you already have without changing what it says. |
 
 ## How the rules are kept
 
 Each skill is a page of rules for Claude. Whatever a script can check, a script
-checks: when Claude finishes its answer, `skills/human/check.py` reads it on your
-own computer. No model is involved, so an answer with nothing wrong costs nothing.
+checks: when Claude finishes its answer, `scripts/check.py` reads it on your own
+computer. No model is involved, so an answer with nothing wrong costs nothing.
 
 | it looks for | in |
 |---|---|
-| long dashes, keys and tokens, links that appear nowhere in the conversation | all four |
-| numbers that appear nowhere in the conversation | replies, notes, `/human` |
+| long dashes, keys and tokens, links that appear nowhere in the conversation | all three |
+| numbers that appear nowhere in the conversation | replies, notes |
 | more than 200 words, backticks, names from our code, blanks such as `[name]` | replies |
 | a missing section, a next step without an owner, an email or shop address | notes |
-| numbers, links or code lost from your draft, stock phrases | `/human` |
 
 If it finds something, Claude gets the list and fixes the answer once. Whatever is
 still open after that is shown to you, and it stops there.
@@ -65,12 +64,19 @@ says you are up to date.
 copy your text, and run this in your own terminal on a Mac:
 
 ```bash
-pbpaste | python3 skills/human/humanize.py | pbcopy
+pbpaste | python3 scripts/humanize.py | pbcopy
 ```
 
 Then paste. It turns long dashes into commas, straightens quotes and takes out
 invisible characters. What it changed, and the phrases it thinks you should reword,
 are printed with line numbers. It never swaps a word for you.
+
+For a commit message, copy it, go to the repository you are working in, and give the
+full path to this clone:
+
+```bash
+pbpaste | python3 ~/path/to/agent-skills/scripts/humanize.py | git commit -F -
+```
 
 It leaves code, links, email addresses, indentation and line breaks alone, apart
 from taking invisible characters out of them. Wrap anything else that must stay
@@ -102,13 +108,13 @@ that folder, so replace the key as well.
 
 ## Changing a skill
 
-1. Edit `skills/<name>/SKILL.md`, `skills/human/check.py` for what gets checked, or
-   `skills/human/slop.json` for the phrase list.
+1. Edit `skills/<name>/SKILL.md`, `scripts/check.py` for what gets checked, or
+   `scripts/slop.json` for the phrase list.
 2. Run the two tests and the validator. They also run on every pull request:
 
    ```bash
-   python3 skills/human/test_humanize.py
-   python3 skills/human/test_check.py
+   python3 scripts/test_humanize.py
+   python3 scripts/test_check.py
    claude plugin validate .
    ```
 3. If you changed what a skill tells Claude to do, compare it with and without the

@@ -8,12 +8,10 @@
     {
       "name": "syncx",
       "source": "./",
-      "description": "Draft the customer reply, write the internal note, explain the code change, and clean any draft before it goes out.",
+      "description": "Draft the customer reply, write the internal note and explain the code change. A script checks the house rules.",
       "category": "productivity",
       "keywords": [
         "writing",
-        "humanize",
-        "em-dash",
         "support",
         "support-reply",
         "diff",

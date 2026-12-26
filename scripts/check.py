@@ -2,7 +2,7 @@
 """
 check.py - checks a finished answer against our rules, without a model.
 
-Each skill runs it from a Stop hook: python3 check.py reply|note|change|human
+Each skill runs it from a Stop hook: python3 check.py reply|note|change
 The hook's JSON comes in on stdin. Nothing wrong: exit 0, and it cost no tokens.
 Something wrong: exit 2, and Claude gets the list and fixes the answer once.
 What is still open after that goes to the user, never into another round.
@@ -11,7 +11,7 @@ import json
 import re
 import sys
 
-from humanize import KEEP_RE, SHAPES, STOCK_RE
+from humanize import KEEP_RE
 
 SECRET_RE = re.compile(
     r"(?i:\b[\w-]*(?:api[_-]?key|secret|token|pass(?:w(?:or)?d)?|pwd)[\"'`]?\s*[=:]\s*[\"'`]?)(?![\[<*])(?=\S*\d)[\w./+-]{8,}"
@@ -57,19 +57,6 @@ def made_up(text, transcript):
         a + b == number(f) or a - b == number(f) for a in values for b in values if number(f) not in (a, b)))
 
 
-def last_prompt(transcript):
-    """What the user typed last."""
-    for line in reversed(transcript):
-        if '"type":"user"' in line:
-            entry = json.loads(line)
-            content = (entry.get("message") or {}).get("content")
-            if isinstance(content, list):
-                content = "\n".join(b.get("text", "") for b in content if b.get("type") == "text")
-            if content and not entry.get("isMeta") and not entry.get("isCompactSummary"):
-                return content
-    return ""
-
-
 def lines_with(pattern, text):
     return [(text[:m.start()].count("\n") + 1, m[0]) for m in re.finditer(pattern, text)]
 
@@ -111,18 +98,6 @@ def problems(kind, answer, transcript):
         steps = re.findall(r"(?m)^[-*] +(.+)$", re.split(r"(?m)^\W*Next\b", body)[-1])
         out += [f"Next: \"{s[:50]}\" does not start with who does it, or No owner yet" for s in steps if not re.match(r"\W*[A-Z][\w .,'&/()-]{1,40}\W{0,3}:", s)]
         out += [f"line {n}: a shop's address or an email. Mask it" for n, _ in lines_with(r"[\w.+-]+@[\w-]+\.\w+|\b[\w-]+\.myshopify\.com", body)]
-
-    if kind == "human":
-        draft = last_prompt(transcript)
-        long_words = lambda t: set(re.findall(r"[a-z]{5,}", t.lower()))
-        if len(long_words(body) & long_words(draft)) < len(long_words(body)) / 3:
-            return []                       # the answer is not the cleaned text, that went into a command
-        kept = facts(draft) | set(re.findall(r"`[^`\n]+`", draft))
-        lost = sorted(k for k in kept if k.replace(",", "") not in answer.replace(",", ""))
-        if lost:
-            out.append(f"in the draft but not in your answer: {', '.join(lost)}")
-        out += [f"line {n}: \"{w}\" is a stock phrase" for n, w in lines_with(STOCK_RE, prose) if " " in w]   # single words can be right
-        out += [f"line {n}: {name}. {fix}" for shape, name, fix in SHAPES for n, _ in lines_with(shape, prose)]
     return out
 
 

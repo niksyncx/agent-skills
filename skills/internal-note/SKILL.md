@@ -5,7 +5,7 @@ hooks:
   Stop:
     - hooks:
         - type: command
-          command: python3 "${CLAUDE_PLUGIN_ROOT}/skills/human/check.py" note
+          command: python3 "${CLAUDE_PLUGIN_ROOT}/scripts/check.py" note
           once: true
 ---
 
