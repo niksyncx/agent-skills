@@ -8,13 +8,10 @@
     {
       "name": "syncx",
       "source": "./",
-      "description": "Draft the customer reply, explain the code change, then strip the machine fingerprint out of it before it goes out.",
+      "description": "Draft the customer reply, write the internal note and explain the code change. A script checks the house rules.",
       "category": "productivity",
       "keywords": [
         "writing",
-        "humanize",
-        "em-dash",
-        "ai-detection",
         "support",
         "support-reply",
         "diff",
