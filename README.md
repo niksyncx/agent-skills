@@ -131,4 +131,5 @@ that folder, so replace the key as well.
 
 ## Licence
 
-Internal Syncx tooling. There is no licence file, so no licence is granted.
+Internal Syncx tooling, for people who work at Syncx. Everybody else may look, not use.
+See [LICENSE](LICENSE).
