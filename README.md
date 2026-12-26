@@ -131,5 +131,5 @@ that folder, so replace the key as well.
 
 ## Licence
 
-Internal Syncx tooling, for people who work at Syncx. Everybody else may look, not use.
+Nik Syarul Zaffi owns this. Only people who work at Syncx may use it, everybody else may look.
 See [LICENSE](LICENSE).
