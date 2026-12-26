@@ -1,297 +1,129 @@
 #!/usr/bin/env python3
 """
-humanize.py - strip the machine fingerprint out of a draft.
+humanize.py - last pass over a draft, for house style.
 
-Three passes, in this order:
+Fixes what needs no judgement: dashes, curly quotes, ellipses, arrows, bullets,
+invisible characters. Lists what does, with line numbers: stock phrases,
+templated sentences, and dashes that became commas. Those are for the writer.
 
-  1. INVISIBLE   delete or normalise the characters a human keyboard never
-                 produces: zero-width joiners, word joiners, soft hyphens,
-                 BOMs, Unicode tag characters, non-breaking and narrow spaces.
-                 These survive copy-paste and are the most mechanical tell in
-                 any generated text.
-  2. TYPOGRAPHIC em dash -> comma, en dash -> hyphen, curly quotes -> straight,
-                 ellipsis -> three dots, bullet -> hyphen.
-  3. LEXICAL     replace the slop lexicon in slop.json with plain words,
-                 preserving capitalisation and leaving URLs untouched.
+Leaves alone: code (fenced or inline), links, email addresses, indentation,
+line breaks, and anything between @@markers@@.
 
-Structural tells (rule-of-three, "not just X, it's Y", hashtag walls) are
-REPORTED, never auto-rewritten - rewriting a sentence's shape needs judgement,
-so that is the model's job, not a regex's.
+  python3 humanize.py < draft.md
 
-Usage
-  python3 humanize.py draft.txt
-  python3 humanize.py draft.txt --report
-  pbpaste | python3 humanize.py - --report
-  python3 humanize.py draft.txt --json
-  python3 humanize.py draft.txt -o clean.txt
+The draft comes in on stdin only. The skills pre-approve this script, so it must
+not be able to open or write a file. Cleaned text goes to stdout, the list to
+stderr.
 """
-
-import argparse
 import json
-import os
 import re
 import sys
 import unicodedata
+from collections import Counter
+from pathlib import Path
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-LEX = os.path.join(HERE, "slop.json")
+LEXICON = json.loads(Path(__file__).with_name("slop.json").read_text(encoding="utf-8"))
+STOCK = {e["find"]: e["replace"] for e in LEXICON["phrases"] + LEXICON["words"]}
+# Not inside a name: ecosystem.config.js and --robust are not prose.
+STOCK_RE = re.compile(
+    r"(?<![\w./\\@#$-])(?:%s)(?![\w/\\@-]|[.:=]\w)" % "|".join(
+        re.escape(s).replace(r"\ ", r"\s+") for s in sorted(STOCK, key=len, reverse=True)), re.I)
+SHAPES = [(re.compile(s["regex"], re.M), s["name"], s["fix"]) for s in LEXICON["structures"]]
 
-URL_RE = re.compile(r"https?://\S+|www\.\S+|\S+@\S+\.\S+")
-SENT_RE = re.compile(r"[^.!?\n]+[.!?]*")
+KEEP_RE = re.compile(
+    r"@@(?P<pad> ?)(?!-\d+(?:,\d+)? \+\d)(?P<marked>\S(?:.*?\S)?)(?P=pad)@@"  # not a diff header
+    r"|^[ \t>]*(?:(?:[-*+]|\d+[.)])[ \t]+)?(?P<fence>`{3,}|~{3,})[^\n]*\n(?s:.*?)(?:^[ \t>]*(?P=fence)[ \t]*$|\Z)"
+    r"|(?P<ticks>`+)(?!`).+?(?<!`)(?P=ticks)(?!`)"
+    r"|https?://\S+|www\.\S+", re.M)
+KEPT_RE = re.compile("\x00(\\d+)\x00")
 
-
-def load_lexicon(path=LEX):
-    with open(path, encoding="utf-8") as fh:
-        return json.load(fh)
-
-
-def _cp(spec):
-    """'U+200B' -> '\\u200b';  'U+E0000-U+E007F' -> (start, end)."""
-    if "-" in spec:
-        a, b = spec.split("-")
-        return (int(a[2:], 16), int(b[2:], 16))
-    return int(spec[2:], 16)
-
-
-def protect_urls(text):
-    """Swap URLs for placeholders so no pass rewrites inside a link."""
-    found = []
-
-    def stash(m):
-        found.append(m.group(0))
-        return f"\x00URL{len(found) - 1}\x00"
-
-    return URL_RE.sub(stash, text), found
+PLAIN = {"\u2018": "'", "\u2019": "'", "\u2032": "'", "\u201c": '"', "\u201d": '"',
+         "\u2026": "...", "\u00b7": "-", "\u2022": "-", "\u2192": "->"}
 
 
-def restore_urls(text, found):
-    for i, url in enumerate(found):
-        text = text.replace(f"\x00URL{i}\x00", url)
-    return text
+def drop_invisible(text, fixed):
+    """Remove format characters and turn odd spaces into plain ones."""
+    out = []
+    for i, ch in enumerate(text):
+        kind = unicodedata.category(ch)
+        if kind == "Zs" and ch != " ":
+            fixed["odd space"] += 1
+            ch = " "
+        elif kind == "Cf" and not _joins(text, i):
+            fixed["invisible character"] += 1
+            ch = ""
+        out.append(ch)
+    return "".join(out)
 
 
-def _protect_re(lex):
-    spec = lex.get("protect")
-    return re.compile(spec["regex"]) if spec else None
+def _joins(text, i):
+    """A joiner between two non-Latin characters is spelling: emoji, Persian, Hindi."""
+    return (text[i] in "\u200c\u200d" and 0 < i < len(text) - 1
+            and all(ord(c) > 0x24F and unicodedata.category(c) != "Cf" for c in (text[i - 1], text[i + 1])))
 
 
-def protect_spans(text, lex):
-    """Stash @@...@@ spans so no pass rewrites inside them.
-
-    The delimiters are dropped here, not restored later, so the cleaned output
-    carries the protected text without the markers.
-    """
-    pattern = _protect_re(lex)
-    if not pattern:
-        return text, []
-    found = []
-
-    def stash(m):
-        found.append(m.group(1))
-        return f"\x00KEEP{len(found) - 1}\x00"
-
-    return pattern.sub(stash, text), found
-
-
-def restore_spans(text, found):
-    for i, span in enumerate(found):
-        text = text.replace(f"\x00KEEP{i}\x00", span)
-    return text
+def _dash(m):
+    """What replaces a dash depends on what stands either side of it on the line."""
+    text, start, end = m.string, m.start(), m.end()
+    left = text[start - 1] if start and text[start - 1] != "\n" else ""
+    right = text[end] if end < len(text) and text[end] != "\n" else ""
+    before, after = m[1], m[3]
+    if not left or "|" in (left, right):                # bullet, signature, empty table cell
+        return f"{before}-{after}"
+    if left.isdigit() and right.isdigit():              # 5-10
+        return "-"
+    if "\u2014" not in m[2] and not (before and after):  # Penang-Ipoh
+        return f"{before}-{after}"
+    if left in ",;:" or (right and right in ",.;:!?)"):
+        return after if left in ",;:" else ""
+    return ", " if right else ","
 
 
-def pass_invisible(text, lex):
-    """Delete or space-normalise invisible characters. Returns (text, hits)."""
-    hits = []
-    for entry in lex["invisible"]:
-        cp = _cp(entry["cp"])
-        if isinstance(cp, tuple):
-            pattern = "[" + re.escape(chr(cp[0])) + "-" + re.escape(chr(cp[1])) + "]"
-        else:
-            pattern = re.escape(chr(cp))
-        n = len(re.findall(pattern, text))
-        if n:
-            hits.append({"name": entry["cp"] + " " + entry["name"], "count": n,
-                         "action": entry["action"]})
-            text = re.sub(pattern, "" if entry["action"] == "delete" else " ", text)
-    # Any remaining Cf (format) character is invisible by definition.
-    stray = [c for c in text if unicodedata.category(c) == "Cf"]
-    if stray:
-        hits.append({"name": "other invisible format chars", "count": len(stray),
-                     "action": "delete"})
-        text = "".join(c for c in text if unicodedata.category(c) != "Cf")
-    return text, hits
+def humanize(text):
+    """Return (cleaned text, Counter of fixes, [(line, what, hint)] left to do)."""
+    fixed, kept, commas = Counter(), [], []
 
+    def keep(m):
+        code = re.sub(r"^(`+)@@(.+)@@(`+)$", r"\1\2\3", m[0])
+        kept.append(m["marked"] or drop_invisible(code, fixed))
+        return f"\x00{len(kept) - 1}\x00"
 
-def pass_typographic(text, lex):
-    hits = []
-    for entry in lex["typographic"]:
-        ch = entry["from"]
-        n = text.count(ch)
-        if not n:
-            continue
-        hits.append({"name": f"{ch} {entry['name']}", "count": n, "to": entry["to"].strip() or "(space)"})
-        if ch == "—":
-            # " word — word " and "word—word" both collapse to a comma + space.
-            text = re.sub(r"\s*—\s*", ", ", text)
-        elif ch == "–":
-            text = re.sub(r"\s*–\s*(?=\d)", "-", text)      # 5–10  -> 5-10
-            text = re.sub(r"\s+–\s+", ", ", text)            # used as em dash
-            text = text.replace("–", "-")
-        else:
-            text = text.replace(ch, entry["to"])
-    # A comma inserted before existing punctuation reads wrong.
-    text = re.sub(r",\s*([,.;:!?])", r"\1", text)
-    text = re.sub(r",\s*\n", "\n", text)
-    return text, hits
+    def restore(s):
+        return KEPT_RE.sub(lambda m: kept[int(m[1])], s)
 
+    def line(m):
+        return restore(m.string[:m.start()]).count("\n") + 1
 
-def _match_case(src, repl):
-    if not repl:
-        return repl
-    if src.isupper() and len(src) > 1:
-        return repl.upper()
-    if src[0].isupper():
-        return repl[0].upper() + repl[1:]
-    return repl
+    def undash(m):
+        plain = _dash(m)
+        if plain.startswith(","):
+            commas.append((line(m), "a dash became a comma", "use a full stop if two sentences now run together"))
+        return plain
 
+    text = KEEP_RE.sub(keep, text.replace("\x00", ""))
+    text = drop_invisible(text, fixed)
+    fixed["dash"] += len(re.findall("[\u2013\u2014]+", text))
+    text = re.sub("([ \\t]*)([\u2013\u2014]+)([ \\t]*)", undash, text)
+    for ch, plain in PLAIN.items():
+        fixed[f"{ch} to {plain}"] += text.count(ch)
+        text = text.replace(ch, plain)
 
-def pass_lexical(text, lex):
-    """Replace slop words and phrases. Longest first so phrases win."""
-    hits = []
-    entries = sorted(lex["phrases"] + lex["words"],
-                     key=lambda e: len(e["find"]), reverse=True)
-    for entry in entries:
-        find = entry["find"]
-        pattern = re.compile(r"\b" + re.escape(find).replace(r"\ ", r"\s+") + r"\b",
-                             re.IGNORECASE)
-        found = pattern.findall(text)
-        if not found:
-            continue
-        hits.append({"find": find, "replace": entry["replace"] or "(deleted)",
-                     "count": len(found), "family": entry["family"]})
-        text = pattern.sub(lambda m: _match_case(m.group(0), entry["replace"]), text)
-    # Clean up after deletions.
-    text = re.sub(r"[ \t]{2,}", " ", text)
-    text = re.sub(r"(?m)^[ \t]*([,.;:])\s*", "", text)
-    text = re.sub(r"\s+([,.;:!?])", r"\1", text)
-    text = re.sub(r"(?m)^[ \t]+$", "", text)
-    text = re.sub(r"\n{3,}", "\n\n", text)
-    # An em dash that became a comma, followed by a sentence connective, leaves
-    # a splice ("is important, also, it's proof"). Promote it to a full stop.
-    text = re.sub(r",\s*(also|so|still|basically|in the end)\s*,\s*",
-                  lambda m: ". " + m.group(1)[0].upper() + m.group(1)[1:] + ", ", text)
-    return text, hits
-
-
-def scan_structures(text, lex):
-    flags = []
-    for s in lex["structures"]:
-        try:
-            pattern = re.compile(s["regex"], re.MULTILINE)
-        except re.error:
-            continue
-        found = pattern.findall(text)
-        if found:
-            flags.append({"name": s["name"], "count": len(found), "fix": s["fix"]})
-    # Sentence-length uniformity is structural too.
-    lens = [len(s.split()) for s in SENT_RE.findall(text) if len(s.split()) > 2]
-    if len(lens) >= 4:
-        mean = sum(lens) / len(lens)
-        var = sum((n - mean) ** 2 for n in lens) / len(lens)
-        cv = (var ** 0.5) / mean if mean else 0
-        if cv < 0.35:
-            flags.append({
-                "name": f"Uniform sentence length (variation {cv:.2f})",
-                "count": len(lens),
-                "fix": "Break one sentence in half. Let another run long. Machines write even.",
-            })
-    return flags
-
-
-def humanize(text, lex):
-    # Spans first: URL_RE's email arm (\S+@\S+\.\S+) otherwise swallows a
-    # marked span containing a dot, such as @@core.hooksPath@@, and restores it
-    # with the markers still attached.
-    text, keeps = protect_spans(text, lex)
-    text, urls = protect_urls(text)
-    text, inv = pass_invisible(text, lex)
-    text, typo = pass_typographic(text, lex)
-    text, lexi = pass_lexical(text, lex)
-    # Scan while the sentinels still stand, so a protected quote containing a
-    # tell does not get flagged for a shape its author cannot change.
-    structures = scan_structures(text, lex)
-    text = restore_urls(text, urls)
-    text = restore_spans(text, keeps)
-    return text.strip() + "\n", {
-        "invisible": inv,
-        "typographic": typo,
-        "lexical": lexi,
-        "structures": structures,
-        "protected": keeps,
-    }
-
-
-def render_report(report, out=sys.stderr):
-    def head(title):
-        print(f"\n{title}\n" + "-" * len(title), file=out)
-
-    total = sum(h["count"] for h in report["invisible"]) \
-        + sum(h["count"] for h in report["typographic"]) \
-        + sum(h["count"] for h in report["lexical"])
-
-    head("HUMANIZE REPORT")
-    print(f"{total} machine artefacts removed, "
-          f"{len(report['structures'])} structural tells flagged for rewrite", file=out)
-    kept = len(report.get("protected") or [])
-    if kept:
-        print(f"{kept} protected span(s) left untouched", file=out)
-
-    if report["invisible"]:
-        head("1. INVISIBLE CHARACTERS")
-        for h in report["invisible"]:
-            print(f"  {h['count']:>3}x  {h['name']}  -> {h['action']}", file=out)
-    if report["typographic"]:
-        head("2. TYPOGRAPHY")
-        for h in report["typographic"]:
-            print(f"  {h['count']:>3}x  {h['name']}  -> {h['to']}", file=out)
-    if report["lexical"]:
-        head("3. SLOP LEXICON")
-        for h in report["lexical"]:
-            print(f"  {h['count']:>3}x  {h['find']}  -> {h['replace']}   [{h['family']}]", file=out)
-    if report["structures"]:
-        head("4. STRUCTURAL TELLS  (not auto-fixed - rewrite these yourself)")
-        for h in report["structures"]:
-            print(f"  {h['count']:>3}x  {h['name']}\n        {h['fix']}", file=out)
-    if not any(report[k] for k in ("invisible", "typographic", "lexical", "structures")):
-        head("CLEAN")
-        print("  Nothing to strip.", file=out)
-    print("", file=out)
+    todo = commas
+    todo += [(line(m), " ".join(f'"{m[0]}"'.split()), STOCK[" ".join(m[0].lower().split())]) for m in STOCK_RE.finditer(text)]
+    todo += [(line(m), name, fix) for shape, name, fix in SHAPES for m in shape.finditer(text)]
+    return restore(text).strip("\n") + "\n", +fixed, sorted(todo)
 
 
 def main():
-    ap = argparse.ArgumentParser(description="Strip the machine fingerprint out of a draft.")
-    ap.add_argument("input", nargs="?", default="-", help="file, or - for stdin")
-    ap.add_argument("-o", "--out", help="write cleaned text here instead of stdout")
-    ap.add_argument("--report", action="store_true", help="print what changed, to stderr")
-    ap.add_argument("--json", action="store_true", help="emit {text, report} as JSON")
-    ap.add_argument("--lexicon", default=LEX, help="path to slop.json")
-    args = ap.parse_args()
-
-    raw = sys.stdin.read() if args.input == "-" else open(args.input, encoding="utf-8").read()
-    lex = load_lexicon(args.lexicon)
-    clean, report = humanize(raw, lex)
-
-    if args.json:
-        print(json.dumps({"text": clean, "report": report}, indent=2, ensure_ascii=False))
-        return
-    if args.out:
-        with open(args.out, "w", encoding="utf-8") as fh:
-            fh.write(clean)
-        print(f"wrote {args.out}", file=sys.stderr)
-    else:
-        sys.stdout.write(clean)
-    if args.report:
-        render_report(report)
+    if sys.argv[1:] not in ([], ["-"]):
+        sys.exit("usage: python3 humanize.py < draft.md")
+    text, fixed, todo = humanize(sys.stdin.read())
+    sys.stdout.write(text)
+    sys.stdout.flush()
+    print("\nFixed:", ", ".join(f"{n} x {what}" for what, n in fixed.items()) or "nothing", file=sys.stderr)
+    print("Left to you:" if todo else "Left to you: nothing", file=sys.stderr)
+    for number, what, hint in todo:
+        print(f"  line {number}: {what}  ({hint or 'cut it'})", file=sys.stderr)
 
 
 if __name__ == "__main__":
