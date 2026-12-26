@@ -104,7 +104,7 @@ for name, draft in NOT_LISTED.items():
     if "  line " in notes:
         failed.append(f"{name}: {draft!r} was listed: {notes!r}")
 
-# The skills pre-approve this script, so it must refuse to open or write a file.
+# It must refuse to open or write a file.
 with tempfile.TemporaryDirectory() as folder:
     target = Path(folder, "draft.md")
     for args in ([str(target)], ["-", "-o", str(target)]):

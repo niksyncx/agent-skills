@@ -11,9 +11,8 @@ line breaks, and anything between @@markers@@.
 
   python3 humanize.py < draft.md
 
-The draft comes in on stdin only. The skills pre-approve this script, so it must
-not be able to open or write a file. Cleaned text goes to stdout, the list to
-stderr.
+The draft comes in on stdin only, and the script never opens or writes a file
+you name. Cleaned text goes to stdout, the list to stderr.
 """
 import json
 import re

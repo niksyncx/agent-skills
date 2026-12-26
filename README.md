@@ -17,17 +17,19 @@ computer. No model is involved, so an answer with nothing wrong costs nothing.
 
 | it looks for | in |
 |---|---|
-| long dashes, keys and tokens, links that appear nowhere in the conversation | all three |
-| numbers that appear nowhere in the conversation | replies, notes |
-| more than 200 words, backticks, names from our code, blanks such as `[name]` | replies |
-| a missing section, a next step without an owner, an email or shop address | notes |
+| long dashes, keys and tokens, https links that appear nowhere in the conversation | all three |
+| numbers of three digits or more that appear nowhere in the conversation | replies, notes |
+| blanks such as `[name]` | replies |
+| more than 200 words, backticks, names from our code such as `row_group` | replies of 40 words or more |
+| an email or shop address | notes |
+| a missing section, a next step without an owner | notes with a Status, Proven, Assumed or Next label |
 
 If it finds something, Claude gets the list and fixes the answer once. Whatever is
 still open after that is shown to you, and it stops there.
 
 It checks the first answer Claude finishes after a skill starts, not the rest of
-your session, and not text that Claude puts straight into a command. It cannot
-tell whether a statement is true. Read before you send.
+your session, and not text that Claude puts straight into a command. It cannot read
+pictures and cannot tell whether a statement is true. Read before you send.
 
 ## Install
 
@@ -68,8 +70,8 @@ pbpaste | python3 scripts/humanize.py | pbcopy
 ```
 
 Then paste. It turns long dashes into commas, straightens quotes and takes out
-invisible characters. What it changed, and the phrases it thinks you should reword,
-are printed with line numbers. It never swaps a word for you.
+invisible characters. It prints how much it changed and lists, with line numbers, the
+phrases to reword and the dashes that became commas. It never swaps a word for you.
 
 For a commit message, copy it, go to the repository you are working in, and give the
 full path to this clone:
@@ -78,8 +80,8 @@ full path to this clone:
 pbpaste | python3 ~/path/to/agent-skills/scripts/humanize.py | git commit -F -
 ```
 
-It leaves code, links, email addresses, indentation and line breaks alone, apart
-from taking invisible characters out of them. Wrap anything else that must stay
+It leaves code in backticks or fences, links, email addresses, indentation and line
+breaks alone, apart from taking invisible characters out of them. Wrap anything else that must stay
 exactly as written in `@@`, one line per pair:
 
 ```
