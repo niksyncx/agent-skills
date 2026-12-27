@@ -36,6 +36,8 @@ I would pick batches, the change is small.
 
 Which way do you want, 1 or 2?"""
 
+SHUT = "https://shut.test/page"
+
 
 def run(answer="", active=False, transcript=True, **more):
     with tempfile.TemporaryDirectory() as folder:
@@ -47,6 +49,7 @@ def run(answer="", active=False, transcript=True, **more):
                     tool("a", "WebSearch", query="slow import"), back("a", f"{SEEN} talks about sharding"),
                     tool("b", "WebFetch", url=DOCS), back("b", "Avoid an N+1 query. Use a bulk \"upsert\"."),
                     tool("c", "Agent", prompt="read the kit page"), back("c", f"I read {TOOL} and it does staging tables."),
+                    tool("d", "WebFetch", url=SHUT), back("d", "The server returned HTTP 403 Forbidden.\n\nThe response body was not retrieved."),
                     {"type": "system", "content": "no message here"}, "not a dict"]
             log.write_text("".join(json.dumps(r) + "\n" for r in rows) + "{broken\n", encoding="utf-8")
         hook = {"hook_event_name": "Stop", "last_assistant_message": answer, "stop_hook_active": active, "transcript_path": str(log), **more}
@@ -81,6 +84,7 @@ PASSES = {
 STOPS = {
     "word without a link": (GOOD.replace(f"[bulk upsert]({DOCS}#how)", "bulk upsert"), "needs a link in every row"),
     "link only seen in search results": (GOOD.replace(TOOL, SEEN), f"did not open: {SEEN}"),
+    "link to a page that refused": (GOOD.replace(TOOL, SHUT), f"did not open: {SHUT}"),
     "word nobody wrote": (GOOD.replace("[bulk upsert]", "[hyperloading]"), "nothing you read: hyperloading"),
     "a phrase put together from the page": (GOOD.replace("[bulk upsert]", "[upsert query]"), "nothing you read: upsert query"),
     "one way only": (GOOD.replace(f"| Ready-made kit | many feeds | new dependency | [kit]({TOOL}) |\n", ""), "at least two"),

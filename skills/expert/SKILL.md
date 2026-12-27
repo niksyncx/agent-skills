@@ -46,6 +46,8 @@ request. These are limits, stop sooner when nothing new turns up. On deep, keep 
 3. Search again with the words those pages use, and follow their links. That finds more than
    guessing words yourself.
 4. Look for something ready-made before anything that has to be built.
+5. When the job uses data about people, or data from a platform, look up whether the terms allow
+   it. When a way depends on how a library or an API behaves, open the page or source that says so.
 
 Never put a shop, customer, person, email or key in a search or in the prompt. Write [shop] or [key].
 
@@ -58,12 +60,14 @@ and linked to that page, what it means, a search phrase that finds better source
 change what I would find or ask for.
 
 **How experts do it.** A table: the way, when it is the right choice, what it costs or risks, the
-source. The standard way first, then the less known ways experts pick, ready-made things included.
-Only ways that really differ. Then one line: which you would pick here and why.
+source. The standard way first, then the less known ways experts pick. Only ways that fit this job
+and really differ, a ready-made thing too. Then one line: which you would pick here and why.
 
 **Your prompt.** In a code block, in full sentences, for the way you would pick. The goal and who it
 is for, what to start from (real files, data, pages), the method in the expert words, the limits,
 and one or two checks that can fail, so they prove it worked without your opinion or mine. No "you
 are a senior expert", that does not make answers better. [Brackets] for what only I know.
+Then read it as the one who has to do the job. Work that follows every line must pass the checks,
+and what you did not read on a page is something to check first, not a fact.
 
 **Pick one.** End by asking which way I want. When I answer, do the job with the prompt for that way.

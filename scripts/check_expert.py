@@ -32,7 +32,8 @@ def plain(url):
 
 
 def read_transcript(path):
-    """What Claude opened (every tool's input and every subagent's report) and what it read. A search result is neither."""
+    """What Claude opened (every tool's input and every subagent's report) and what it read. A search result is neither, nor is a page that
+    refused."""
     names, opened, read = {}, [], []
     try:
         lines = open(path or "", encoding="utf-8", errors="replace")
@@ -47,13 +48,14 @@ def read_transcript(path):
             blocks = message.get("content") or []
             for b in [{"type": "text", "text": blocks}] if isinstance(blocks, str) else blocks:
                 if b.get("type") == "tool_use":
-                    names[b.get("id")] = b.get("name", "")
-                    if b.get("name") != "WebSearch":
-                        opened.append(json.dumps(b.get("input"), ensure_ascii=False))
-                elif b.get("type") == "tool_result" and names.get(b.get("tool_use_id")) != "WebSearch":
-                    read.append(json.dumps(b.get("content"), ensure_ascii=False))
-                    if names.get(b.get("tool_use_id")) in ("Agent", "Task"):
-                        opened.append(read[-1])
+                    names[b.get("id")] = b.get("name", ""), json.dumps(b.get("input"), ensure_ascii=False)
+                elif b.get("type") == "tool_result":
+                    name, given = names.get(b.get("tool_use_id"), ("", ""))
+                    text = json.dumps(b.get("content"), ensure_ascii=False)
+                    if name == "WebSearch" or b.get("is_error") or name == "WebFetch" and "The server returned HTTP " in text[:120]:
+                        continue
+                    read.append(text)
+                    opened.append(given + text if name in ("Agent", "Task") else given)
                 elif b.get("type") == "text" and message.get("role") == "user":
                     read.append(b.get("text", ""))
                     if "<agent-message" in read[-1]:
