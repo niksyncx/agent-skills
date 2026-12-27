@@ -47,18 +47,26 @@ The scripts need `python3`. Claude Code is the only host these are tested on.
 
 ## Update
 
-Every commit on `master` is a release. To get new ones without thinking about it,
-run `/plugin`, open the Marketplaces tab, pick `syncx-agent-skills` and turn on
-auto-update. To update by hand:
+Every commit on `master` is a release. The terminal and the desktop app keep
+separate copies, so if you use both, update both.
+
+In a `claude` terminal, to get new ones without thinking about it, run `/plugin`,
+open the Marketplaces tab, pick `syncx-agent-skills` and turn on auto-update. To
+update by hand:
 
 ```bash
 claude plugin marketplace update syncx-agent-skills
 claude plugin update syncx@syncx-agent-skills
 ```
 
-Then restart Claude Code. The plugin has no version number on purpose. With one,
-a commit that forgets to raise it never reaches anybody, and the updater still
-says you are up to date.
+Then restart Claude Code.
+
+In the Claude desktop app: Customize, Plugins, then Check for updates on the
+`agent-skills` marketplace, or turn on Sync automatically there. Start a new chat
+after an update, because an open one keeps the skills it started with.
+
+The plugin has no version number on purpose. With one, a commit that forgets to
+raise it never reaches anybody, and the updater still says you are up to date.
 
 ## Clean a text without Claude
 
