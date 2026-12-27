@@ -1,6 +1,7 @@
 # Syncx agent skills
 
-Three Claude Code skills for the writing we do every day. They draft, you send.
+Four Claude Code skills: three for the writing we do every day, one to ask Claude
+better. They draft, you send.
 A small script cleans up any other text, [without Claude](#clean-a-text-without-claude).
 
 | command | what it does |
@@ -8,6 +9,7 @@ A small script cleans up any other text, [without Claude](#clean-a-text-without-
 | `/support-reply` | Turns a finished investigation into a customer reply. 200 words at most, cause first, split by who fixes it. |
 | `/internal-note` | Writes the same investigation up for the team: status, proven, assumed, next. |
 | `/explain-change` | Explains a diff, branch or PR as plain text, for a reviewer or for somebody who does not read code. |
+| `/expert` | Turns a rough request into the prompt an expert would write, then stops so you can [pick the way](#ask-better-with-expert). |
 
 ## How the rules are kept
 
@@ -17,12 +19,13 @@ computer. No model is involved, so an answer with nothing wrong costs nothing.
 
 | it looks for | in |
 |---|---|
-| long dashes, keys and tokens, https links that appear nowhere in the conversation | all three |
+| long dashes, keys and tokens, https links that appear nowhere in the conversation | the three writing skills |
 | numbers of three digits or more that appear nowhere in the conversation | replies, notes |
 | blanks such as `[name]` | replies |
 | more than 200 words, backticks, names from our code such as `row_group` | replies of 40 words or more |
 | an email or shop address | notes |
 | a missing section, a next step without an owner | notes with a Status, Proven, Assumed or Next label |
+| a word without a source, a link that was never opened, no question at the end | `/expert`, with `scripts/check_expert.py` |
 
 If it finds something, Claude gets the list and fixes the answer once. Whatever is
 still open after that is shown to you, and it stops there.
@@ -30,6 +33,21 @@ still open after that is shown to you, and it stops there.
 It checks the first answer Claude finishes after a skill starts, not the rest of
 your session, and not text that Claude puts straight into a command. It cannot read
 pictures and cannot tell whether a statement is true. Read before you send.
+
+## Ask better with /expert
+
+Type `/expert` and your request in your own words. You get the words experts use,
+each linked to a page Claude opened, the ways to do it, and a prompt to paste. It only
+runs when you type it.
+
+| type | searches | pages |
+|---|---|---|
+| `/expert quick ...` | 2 | 3 |
+| `/expert ...` | 5 | 8 |
+| `/expert deep ...` | 25 | 35 |
+
+A search with a key, an email or a shop address in it is stopped before it goes out.
+The script does not know a shop or a person by name, so leave those out yourself.
 
 ## Install
 
