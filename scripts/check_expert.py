@@ -33,8 +33,8 @@ def plain(url):
 
 def read_transcript(path):
     """What Claude opened (every tool's input and every subagent's report) and what it read. A search result is neither, nor is a page that
-    refused."""
-    names, opened, read = {}, [], []
+    refused. Last: whether the desktop app shows the question in its own box."""
+    names, opened, read, asked = {}, [], [], False
     try:
         lines = open(path or "", encoding="utf-8", errors="replace")
     except OSError:
@@ -49,6 +49,7 @@ def read_transcript(path):
             for b in [{"type": "text", "text": blocks}] if isinstance(blocks, str) else blocks:
                 if b.get("type") == "tool_use":
                     names[b.get("id")] = b.get("name", ""), json.dumps(b.get("input"), ensure_ascii=False)
+                    asked = asked or b.get("name", "").endswith("__wrap_up") and bool((b.get("input") or {}).get("ask"))
                 elif b.get("type") == "tool_result":
                     name, given = names.get(b.get("tool_use_id"), ("", ""))
                     text = json.dumps(b.get("content"), ensure_ascii=False)
@@ -58,9 +59,10 @@ def read_transcript(path):
                     opened.append(given + text if name in ("Agent", "Task") else given)
                 elif b.get("type") == "text" and message.get("role") == "user":
                     read.append(b.get("text", ""))
+                    asked = asked and "<command-name>" not in read[-1]
                     if "<agent-message" in read[-1]:
                         opened.append(read[-1])
-    return "\n".join(opened).lower(), "\n".join(read).lower()
+    return "\n".join(opened).lower(), "\n".join(read).lower(), asked
 
 
 def looked(path):
@@ -133,7 +135,7 @@ def problems(answer, transcript, level="normal"):
         out.append(f"the prompt has {len(prompt.split())} words. Keep what changes the result, {limit} at most")
     if re.search(r"(?i)\b(?:you are|act as|acting as) (?:an?|the) [^.\n]{0,40}(?:expert|senior|engineer|specialist|professional|writer|developer)", prompt):
         out.append("the prompt gives Claude a role. Cut that sentence, the words and the proof do the work")
-    if "?" not in outside.strip()[-400:]:
+    if "?" not in outside.strip()[-400:] and not (transcript and transcript[2]):
         out.append("it does not end by asking which way to take")
     if transcript:
         opened, read = transcript[0], same(transcript[1])
