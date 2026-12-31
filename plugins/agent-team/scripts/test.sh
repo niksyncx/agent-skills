@@ -86,20 +86,30 @@ export TEAM_REMOTE="$box/hub" TEAM_QUIET=1
 same() { count=$((count + 1)); [ "$2" = "$3" ] || { bad=$((bad + 1)); echo "FAIL $1: wanted $2, got $3"; }; }
 
 for round in 1 2 3; do
-  for i in 1 2 3 4 5 6 7 8; do ("$claim" take "$round" "a$(printf "\\$(printf %o $((96 + i)))")" >"$box/won.$round.$i" 2>/dev/null) & done; wait
+  for i in 1 2 3 4 5 6 7 8; do ("$claim" take "$round" "a$(printf "\\$(printf %o $((96 + i)))")" "npm test" >"$box/won.$round.$i" 2>/dev/null) & done; wait
   same "race $round" 1 "$(cat "$box"/won."$round".* | grep -c .)"
 done
 id=$(cat "$box"/won.1.* | grep .)
-"$claim" take 1 late >/dev/null 2>&1; same "second claim refused" 1 $?
+"$claim" take 1 late "npm test" >/dev/null 2>&1; same "second claim refused" 1 $?
 "$claim" release 1 "$(printf '0%.0s' {1..40})" >/dev/null 2>&1; same "someone else's claim stays" 1 $?
 "$claim" release 1 "$id" >/dev/null 2>&1; same "own claim released" 0 $?
-"$claim" take 1 late >/dev/null 2>&1; same "free again" 0 $?
+"$claim" take 1 late "npm test" >/dev/null 2>&1; same "free again" 0 $?
 
 # A claim that ran out can be taken over, unless there's work on its branch.
-old() { git push -q -f "$box/hub" "$(git commit-tree "$(git hash-object -w -t tree /dev/null)" -m "claim issue=$1 agent=gone nonce=x expires=1"):refs/claims/issue-$1"; }
-old 7; "$claim" take 7 next >/dev/null 2>&1; same "expired claim taken over" 0 $?
+old() { git push -q -f "$box/hub" "$(git commit-tree "$(git hash-object -w -t tree /dev/null)" -m "claim issue=$1 agent=gone nonce=x started=0 expires=1"):refs/claims/issue-$1"; }
+old 7; "$claim" take 7 next "npm test" >/dev/null 2>&1; same "expired claim taken over" 0 $?
 old 8; git push -q "$box/hub" "$(git commit-tree "$(git hash-object -w -t tree /dev/null)" -m work):refs/heads/agent/issue-8-x"
-"$claim" take 8 next >/dev/null 2>&1; same "expired claim with work left alone" 1 $?
+"$claim" take 8 next "npm test" >/dev/null 2>&1; same "expired claim with work left alone" 1 $?
+
+# No proof, no claim. A stuck job leaves notes before it lets go.
+for proof in '' '  ' true 'echo done' 'exit 0'; do "$claim" take 9 next "$proof" >/dev/null 2>&1; same "no real proof: '$proof'" 1 $?; done
+id=$("$claim" take 9 next 'npm test -- cuti'); same "proof kept" 'npm test -- cuti' "$("$claim" proof 9)"
+[[ "$("$claim" show 9)" == *" 0 of 90 minutes"* ]]; same "minutes counted" 0 $?
+"$claim" park 9 "$id" <<<'It was hard.' >/dev/null 2>&1; same "no parking without notes" 1 $?
+printf 'Tried: two ways\nDecide: \n' | "$claim" park 9 "$id" >/dev/null 2>&1; same "no parking without a question" 1 $?
+same "still claimed" "$id" "$(git ls-remote "$box/hub" refs/claims/issue-9 | cut -f1)"
+printf 'Tried: two ways\nDecide: which one?\n' | "$claim" park 9 "$id" >/dev/null 2>&1; same "parked" 0 $?
+same "and free" "" "$(git ls-remote "$box/hub" refs/claims/issue-9)"
 
 # Landing: one pull request, against the throwaway repo and a stand-in for gh.
 cd "$box"; git init -q --bare -b trunk site; git clone -q site seed 2>/dev/null; cd seed
@@ -109,7 +119,7 @@ mkdir .claude; echo '{"checks": ["grep -q good page"], "merge": "merge"}' >.clau
 printf 'good\n1\n2\n3\n4\n5\n6\n7\n8\n9\n' >page; save start; git push -q origin HEAD:trunk
 git worktree add -q --detach "$box/lander"
 export TEAM_REMOTE=origin
-id=$("$claim" take 5 executor)
+id=$("$claim" take 5 executor 'grep -q more page')
 git checkout -q -b agent/issue-5-x; echo more >>page; save change; git push -q origin HEAD; work=$(git rev-parse HEAD)
 mkdir "$box/bin"; cat >"$box/bin/gh" <<'GH'
 #!/bin/bash
@@ -133,12 +143,19 @@ echo "Checker: FAIL $work" >"$box/verdict"; lands "failed" "was FAIL" check 5
 echo "Checker: PASS $work" >"$box/verdict"; lands "never checked" "hasn't been checked" merge 5 "$work"
 echo "$work" >"$box/claim";                lands "someone else's claim" "isn't this pull request's" check 5
 echo "$id" >"$box/claim";                  lands "good" "Ready to land" check 5
+seq 1600 >big; save big; git push -q origin HEAD; echo "Checker: PASS $(git rev-parse HEAD)" >"$box/verdict"
+lands "too big" "the limit is 1500" check 5
+lands "too big, with a yes" "over the limit" check 5 --large
+lands "the merge has to say so" "add --large" merge 5 "$(git rev-parse HEAD)"
+git reset -q --hard "$work"; git push -q -f origin HEAD; echo "Checker: PASS $work" >"$box/verdict"; lands "good again" "Ready to land" check 5
 lands "other commit" "isn't the commit that passed" merge 5 "$id"
 git checkout -q --detach origin/trunk; echo note >other; save elsewhere; git push -q origin HEAD:trunk
 lands "main moved" "has moved" merge 5 "$work"
 lands "brought up to date" "Ready to land" check 5
 now=$(git -C "$box/site" rev-parse agent/issue-5-x)
 git checkout -q agent/issue-5-x; git pull -q origin agent/issue-5-x 2>/dev/null; echo sneaky >>page; save sneaky; git push -q origin HEAD
+sed "/more/d" page >p; mv p page; save "undo the work"; git push -q origin HEAD; echo "Checker: PASS $(git rev-parse HEAD)" >"$box/verdict"; lands "proof fails" "that failed" check 5
+git reset -q --hard HEAD~1; git push -q -f origin HEAD; echo "Checker: PASS $work" >"$box/verdict"
 lands "changed after the check" "has changed since" merge 5 "$now"
 lands "changed after the PASS" "isn't the one the checker passed" check 5
 sneaky=$(git rev-parse HEAD); sed 's/good/bad/' page >p; mv p page; echo '{"checks": ["true"]}' >.claude/agent-team.json; save "loosen the checks"; git push -q origin HEAD

@@ -32,7 +32,8 @@ It needs `git`, `jq` and the GitHub command line tool `gh`, signed in.
 
 1. Once per repo, run `/agent-team:setup` and commit the file it writes. It lists the
    checks the Lander runs before a merge.
-2. Open the Engineering Manager and tell it which issue:
+2. Open the Engineering Manager and tell it which issue, and the one
+   command that proves it is done:
 
    ```bash
    AGENT_TEAM=1 claude --worktree team-manager --agent agent-team:engineering-manager
@@ -43,6 +44,17 @@ It needs `git`, `jq` and the GitHub command line tool `gh`, signed in.
    AGENT_TEAM=1 claude --worktree team-lander --agent agent-team:lander
    ```
 4. Claude Code stops before the merge and asks you. That yes covers one commit.
+
+## Limits on a job
+
+| limit | what happens |
+|---|---|
+| one command that proves it is done | Without it there is no claim, so the job cannot start. `team-land` runs it again on the exact commit |
+| 1,500 changed lines, or `maxLines` in the project's file | `team-land` stops. If you say it is fine, the merge question says it is over the limit |
+| 90 minutes, and three tries at the proof | The Executor stops. This one is only a rule |
+
+A job that stops is parked: the issue gets a comment with what was tried and the one
+thing you have to decide, and it is free again.
 
 ## What is locked, and what is only a rule
 
@@ -71,7 +83,7 @@ behind that chart are not public. The roles, claims and landing here are our own
 
 ## Changing it
 
-Run the test. It takes about half a minute and touches nothing on GitHub:
+Run the test. It takes under a minute and touches nothing on GitHub:
 
 ```bash
 plugins/agent-team/scripts/test.sh

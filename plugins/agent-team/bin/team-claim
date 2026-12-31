@@ -2,65 +2,92 @@
 # One claim per issue. A claim is a ref on GitHub,
 # refs/claims/issue-N, which git lets only one agent create.
 #
-#   team-claim take 195 executor     prints the claim ID, or says who has it
-#   team-claim show 195
+#   team-claim take 195 executor "npm test"   prints the claim ID, or says who has it
+#   team-claim show 195                       who has it, for how long, and the proof
 #   team-claim list
-#   team-claim release 195 <ID>      only while it's still that claim
+#   team-claim park 195 <ID> <notes.md        stuck: leave notes for the owner and let go
+#   team-claim release 195 <ID>               only while it's still that claim
 #
-# A claim lasts six hours, longer than a Claude plan's five-hour window, so a
-# pause doesn't lose it. TEAM_REMOTE and TEAM_QUIET are for the test.
+# The last part of take is the proof: one command that fails now, and passes only
+# once the work is right. No proof, no claim. team-land runs it before a merge.
+#
+# A claim lasts six hours, longer than the plan's five-hour window, so a pause
+# doesn't lose it. TEAM_REMOTE and TEAM_QUIET are for the test.
 set -euo pipefail
 
 remote=${TEAM_REMOTE:-origin}
 hours=6
+minutes=90 # What one job should take. show counts them; the roles stop at them.
 
 stop() { echo "claim: $1" >&2; exit 1; }
 when() { date -r "$1" '+%-d %b %H:%M' 2>/dev/null || date -d "@$1" '+%-d %b %H:%M'; }
 held() { git ls-remote "$remote" "$1" | cut -f1; }
-# Prints "agent expires" for a claim on the remote.
+# Prints "agent expires started" for a claim on the remote, and the proof after it.
 read_claim() {
   git fetch -q "$remote" "$1"
-  git log -1 --format=%B FETCH_HEAD | sed -n 's/.*agent=\([^ ]*\) .*expires=\([0-9]*\).*/\1 \2/p'
+  git log -1 --format=%B FETCH_HEAD | sed -nE '1s/.*agent=([^ ]*) .*started=([0-9]*) expires=([0-9]*).*/\1 \3 \2/p'
+}
+read_proof() {
+  git fetch -q "$remote" "$1"
+  git log -1 --format=%B FETCH_HEAD | sed -n 's/^Proof: //p'
 }
 
 command=${1:-}; issue=${2:-}
 case "$command" in
-  take|show|release) [[ "$issue" =~ ^[0-9]+$ ]] || stop "which issue? For example: team-claim $command 195" ;;
+  take|show|proof|park|release) [[ "$issue" =~ ^[0-9]+$ ]] || stop "which issue? For example: claim.sh $command 195" ;;
 esac
 ref="refs/claims/issue-$issue"
 
 case "$command" in
   take)
     agent=${3:-}
-    [[ "$agent" =~ ^[a-z-]+$ ]] || stop "who's claiming? For example: team-claim take $issue executor"
+    [[ "$agent" =~ ^[a-z-]+$ ]] || stop "who's claiming? For example: team-claim take $issue executor \"npm test\""
+    proof=${4:-}
+    [[ "$proof" =~ [^[:space:]] && "$proof" != *$'\n'* ]] || stop "what proves #$issue is done? Give one command that fails now and passes once the work is right."
+    [[ ! "$proof" =~ ^[[:space:]]*(true|:|echo|printf|exit)([[:space:]]|$) ]] || stop "that command always passes, so it proves nothing."
     old=$(held "$ref")
     if [ -n "$old" ]; then
-      read -r who until <<<"$(read_claim "$ref")"
+      read -r who until _ <<<"$(read_claim "$ref")"
       [ "$(date +%s)" -ge "${until:-0}" ] || stop "#$issue is taken by $who until $(when "$until") ($old)."
       work=$(git ls-remote "$remote" "refs/heads/agent/issue-$issue-*" | sed 's/.*refs.heads.//')
       [ -z "$work" ] || stop "$who's claim on #$issue ran out, but there's work on $work. Ask the owner who carries on."
     fi
     # The random value matters: two agents pushing the same commit would both be told they won.
-    until=$(($(date +%s) + hours * 3600))
+    now=$(date +%s); until=$((now + hours * 3600))
     id=$(git commit-tree "$(git hash-object -w -t tree /dev/null)" \
-      -m "claim issue=$issue agent=$agent nonce=$(uuidgen) expires=$until")
+      -m "claim issue=$issue agent=$agent nonce=$(uuidgen) started=$now expires=$until" -m "Proof: $proof")
     # "Only if it's still what I just saw": nothing, or the claim that ran out.
     git push -q --force-with-lease="$ref:$old" "$remote" "$id:$ref" 2>/dev/null || stop "someone else took #$issue first."
     [ "$(held "$ref")" = "$id" ] || stop "GitHub didn't keep the claim on #$issue."
     [ -n "${TEAM_QUIET:-}" ] || gh issue comment "$issue" \
-      --body "Claimed by the agent team's $agent until $(when "$until"). Claim: \`$id\`" >/dev/null ||
+      --body "Claimed by the agent team's $agent until $(when "$until"). Proof it's done: \`$proof\`. Claim: \`$id\`" >/dev/null ||
       echo "claim: taken, but the comment on #$issue didn't post." >&2
     echo "$id" ;;
   show)
     id=$(held "$ref"); [ -n "$id" ] || { echo "#$issue is free."; exit 0; }
-    read -r who until <<<"$(read_claim "$ref")"
+    read -r who until started <<<"$(read_claim "$ref")"
     [ "$(date +%s)" -lt "$until" ] && state="until" || state="ran out"
-    echo "#$issue: $who, $state $(when "$until") ($id)" ;;
+    echo "#$issue: $who, $state $(when "$until"), $((($(date +%s) - started) / 60)) of $minutes minutes since it started ($id)"
+    echo "  Proof: $(read_proof "$ref")" ;;
+  proof)
+    [ -n "$(held "$ref")" ] || stop "#$issue isn't claimed."
+    read_proof "$ref" ;;
+  park)
+    id=${3:-}; [[ "$id" =~ ^[0-9a-f]{40}$ ]] || stop "which claim? Give the ID that take printed."
+    [ "$(held "$ref")" = "$id" ] || stop "#$issue isn't held by that claim any more. Left alone."
+    notes=$(cat)
+    [[ $'\n'"$notes" == *$'\n'"Tried: "[!\ ]* && $'\n'"$notes" == *$'\n'"Decide: "[!\ ]* ]] ||
+      stop "the notes need a line starting Tried: and one starting Decide: (the one thing the owner has to settle)."
+    # The notes first: without them, letting go would lose the work.
+    [ -n "${TEAM_QUIET:-}" ] || printf '**Parked by the agent team.** It needs an answer before anyone takes it again.\n\n%s\n' "$notes" |
+      gh issue comment "$issue" --body-file - >/dev/null || stop "the notes didn't post on #$issue, so the claim stays."
+    git push -q --force-with-lease="$ref:$id" "$remote" ":$ref" 2>/dev/null || stop "the notes are on #$issue, but the claim didn't let go."
+    echo "#$issue is parked, and free." ;;
   list)
     git ls-remote "$remote" 'refs/claims/*' | sed 's/.*issue-//' | while read -r n; do "$0" show "$n"; done ;;
   release)
     id=${3:-}; [[ "$id" =~ ^[0-9a-f]{40}$ ]] || stop "which claim? Give the ID that take printed."
     git push -q --force-with-lease="$ref:$id" "$remote" ":$ref" 2>/dev/null || stop "#$issue isn't held by that claim any more. Left alone."
     echo "#$issue is free." ;;
-  *) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+  *) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac

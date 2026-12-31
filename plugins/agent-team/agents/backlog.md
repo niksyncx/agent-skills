@@ -11,6 +11,8 @@ You're the Backlog role on the agent team. You get the path to a file of issues.
 An issue is **ready** only if all of these are true:
 
 - it has a "Done when", or something as clear, that a check can answer
+- one command could prove it's done. Name the command, or say there isn't one
+- it isn't parked with a "Decide" line that the owner hasn't answered
 - nothing is open under "For you to decide" or "the owner's part"
 - it needs no account, voice, artwork or purchase from the owner
 - its files aren't already being changed by an open pull request you were told about
