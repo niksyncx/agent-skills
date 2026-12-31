@@ -15,7 +15,7 @@ Get this repo ready for the agent team. The team can't land anything without `.c
    { "install": "npm ci", "checks": ["npm test", "npm run build"], "merge": "squash" }
    ```
 
-   `install` is optional. It runs before the checks, in the Lander's own worktree.
+   `maxLines` is optional too: how many changed lines a pull request may have before the owner has to agree, 1,500 unless you say otherwise. `install` is optional. It runs before the checks, in the Lander's own worktree.
 5. Say whether GitHub protects the main branch. If it doesn't, say plainly that the guard stops accidents, not a determined agent.
 
 Leave the commit to the user.

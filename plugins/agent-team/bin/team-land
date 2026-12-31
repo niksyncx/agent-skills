@@ -9,6 +9,9 @@
 #
 #   { "install": "npm ci", "checks": ["npm test", "npm run build"], "merge": "squash" }
 #
+# A change of more than 1,500 lines ("maxLines" there) stops, so nobody is asked to
+# approve what they can't read. If the owner says it's fine, add --large to both.
+#
 # Everything stops at the first thing that's missing or wrong.
 set -euo pipefail
 
@@ -16,8 +19,11 @@ stop() { echo "team-land: $1" >&2; exit 1; }
 say() { echo "team-land: $1"; }
 
 command=${1:-}; pr=${2:-}
-[[ "$command" =~ ^(check|merge)$ && "$pr" =~ ^[0-9]+$ ]] || { sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
+[[ "$command" =~ ^(check|merge)$ && "$pr" =~ ^[0-9]+$ ]] || { sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
 
+here=$(cd "$(dirname "$0")" && pwd)
+large=false
+for flag in "$@"; do [ "$flag" != --large ] || large=true; done
 cd "$(git rev-parse --show-toplevel)"
 common=$(git rev-parse --path-format=absolute --git-common-dir)
 [ "$(git rev-parse --path-format=absolute --git-dir)" != "$common" ] || stop "this is the main checkout. Start the Lander with claude --worktree."
@@ -29,8 +35,9 @@ base=$(git ls-remote --symref origin HEAD | sed -n 's|^ref: refs/heads/\([^[:spa
 git fetch -q origin "$base"
 main=$(git rev-parse FETCH_HEAD)
 settings=$(git show "$main:.claude/agent-team.json" 2>/dev/null) || stop "$base has no .claude/agent-team.json, so there's nothing to check with. Run /agent-team:setup."
-jq -e '(.checks | type == "array" and length > 0 and all(type == "string" and length > 0)) and ((.merge // "merge") | IN("merge", "squash", "rebase"))' >/dev/null 2>&1 <<<"$settings" ||
-  stop ".claude/agent-team.json needs a list of checks, and merge as merge, squash or rebase."
+jq -e '(.checks | type == "array" and length > 0 and all(type == "string" and length > 0)) and ((.merge // "merge") | IN("merge", "squash", "rebase")) and ((.maxLines // 1500) | type == "number")' >/dev/null 2>&1 <<<"$settings" ||
+  stop ".claude/agent-team.json needs a list of checks, merge as merge, squash or rebase, and maxLines as a number."
+most=$(jq -r '.maxLines // 1500' <<<"$settings")
 
 info=$(gh pr view "$pr" --json state,isDraft,baseRefName,headRefName,headRefOid,isCrossRepository,body,comments,title)
 get() { jq -r "$1" <<<"$info"; }
@@ -52,6 +59,7 @@ if [ "$command" = merge ]; then
   [ "$(jq -r .commit "$record")" = "$want" ] || stop "that isn't the commit that passed."
   [ "$head" = "$want" ] || stop "#$pr has changed since it was checked. Check it again."
   [ "$(jq -r .main "$record")" = "$main" ] || stop "$base has moved since the check. Check it again."
+  [ "$(jq -r .large "$record")" = false ] || $large || stop "#$pr is over $most lines. Ask the owner, then add --large, so the question says so."
   gh pr merge "$pr" "--$(jq -r '.merge // "merge"' <<<"$settings")" --match-head-commit "$want"
   say "merged #$pr. When you've seen that it works, run: team-claim release $issue $claim"
   exit 0
@@ -78,20 +86,29 @@ if ! git merge-base --is-ancestor "$main" HEAD; then
 fi
 [ "$(changes HEAD)" = "$before" ] || stop "the change isn't the one the checker passed. Send it back to the checker."
 
+# Lock files are written by a tool, so they don't count.
+lines=$(git diff --numstat "$main" HEAD -- . ':(exclude,glob)**/*.lock' ':(exclude,glob)**/package-lock.json' ':(exclude,glob)**/pnpm-lock.yaml' ':(exclude,glob)**/go.sum' | awk '{n += $1 + $2} END {print n + 0}')
+[ "$lines" -le "$most" ] || $large || stop "it changes $lines lines, and the limit is $most. Split it, or ask the owner and add --large."
+[ "$lines" -gt "$most" ] || large=false
+proof=$("$here/team-claim" proof "$issue")
+[ -n "$proof" ] || stop "the claim on #$issue has no proof."
+
 log=$(mktemp); trap 'rm -f "$log"' EXIT
 run() { say "$1"; bash -c "$1" >"$log" 2>&1 </dev/null || { tail -40 "$log" >&2; stop "that failed."; }; }
 install=$(jq -r '.install // ""' <<<"$settings")
 [ -z "$install" ] || run "$install"
 total=$(jq '.checks | length' <<<"$settings")
 for ((i = 0; i < total; i++)); do run "$(jq -r ".checks[$i]" <<<"$settings")"; done
+run "$proof"
 [ -z "$(git status --porcelain)" ] || { git status --short >&2; stop "the checks changed files, so the commit isn't what was tested."; }
 
 commit=$(git rev-parse HEAD)
 [ "$commit" = "$head" ] || git push -q origin "HEAD:refs/heads/$branch"
 mkdir -p "$(dirname "$record")"
-jq -n --arg commit "$commit" --arg main "$main" '{commit: $commit, main: $main}' >"$record"
+jq -n --arg commit "$commit" --arg main "$main" --argjson large $large '{commit: $commit, main: $main, large: $large}' >"$record"
 echo
 echo "Ready to land: #$pr $(get .title)"
 echo "  Commit: $commit"
 echo "  Passed: $(jq -r '.checks | join(", ")' <<<"$settings")"
-echo "  Files:  $(git diff --name-only "$main" HEAD | wc -l | tr -d ' ')"
+echo "  Proof:  $proof"
+echo "  Files:  $(git diff --name-only "$main" HEAD | wc -l | tr -d ' '), $lines lines$($large && echo ' (over the limit: merge needs --large)' || true)"

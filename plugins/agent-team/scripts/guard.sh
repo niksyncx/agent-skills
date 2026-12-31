@@ -47,7 +47,8 @@ esac
 
 if [[ "$cmd" == *team-land* ]]; then
   [ -n "$lander" ] || deny "only the Lander's own session runs team-land."
-  [ -z "$lands" ] || ask "Merge to the main branch? Your yes covers this one commit."
+  [[ "$cmd" == *--large* ]] && size=" It's over the size limit." || size=
+  [ -z "$lands" ] || ask "Merge to the main branch?$size Your yes covers this one commit."
 fi
 
 [[ "$cmd" == *core.hooksPath* ]] && deny "the commit checks stay on."
