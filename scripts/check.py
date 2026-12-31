@@ -2,7 +2,7 @@
 """
 check.py - checks a finished answer against our rules, without a model.
 
-Each skill runs it from a Stop hook: python3 check.py reply|note|change
+Each skill runs it from a Stop hook: python3 check.py reply|note|change|investigate
 The hook's JSON comes in on stdin. Nothing wrong: exit 0, and it cost no tokens.
 Something wrong: exit 2, and Claude gets the list and fixes the answer once.
 What is still open after that goes to the user, never into another round.
@@ -94,7 +94,7 @@ def for_the_reader(kind, answer):
     """The part that gets pasted, without what Claude says to the user before or after it."""
     blocks = re.findall(r"(?ms)^```\w*\n(.*?)^```", answer) + ["\n".join(re.findall(r"(?m)^> ?(.*)$", answer))]
     parts = [p for p in re.split(r"(?m)^-{3,}[ \t]*$", answer) if p.strip()] or [answer]
-    if kind == "change":
+    if kind in ("change", "investigate"):
         return answer
     if kind == "note":
         return max(blocks + parts + [answer], key=lambda p: len(set(labels(p)))) if labels(answer) else answer

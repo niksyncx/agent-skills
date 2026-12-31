@@ -8,10 +8,11 @@
     {
       "name": "syncx",
       "source": "./",
-      "description": "Draft the customer reply, write the internal note and explain the code change. A script checks the house rules.",
+      "description": "Find out what is true, draft the customer reply, write the internal note and explain the code change. A script checks the house rules.",
       "category": "productivity",
       "keywords": [
         "writing",
+        "investigate",
         "support",
         "support-reply",
         "diff",

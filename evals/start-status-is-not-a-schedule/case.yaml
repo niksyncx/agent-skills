@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: start-status-is-not-a-schedule
+context:
+  scaffold_script: exports.sh

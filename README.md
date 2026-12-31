@@ -1,11 +1,12 @@
 # Syncx agent skills
 
-Four Claude Code skills: three for the writing we do every day, one to ask Claude
-better. They draft, you send.
+Five Claude Code skills: one finds out what is true, three write it up, one helps you
+ask Claude better. They draft, you send.
 A small script cleans up any other text, [without Claude](#clean-a-text-without-claude).
 
 | command | what it does |
 |---|---|
+| `/investigate` | Finds out what is true about a case before anyone acts: proven, likely, unknown, next. Before it leaves your desk, a second agent names the check that would settle it. |
 | `/support-reply` | Turns a finished investigation into a customer reply. 200 words at most, cause first, split by who fixes it. |
 | `/internal-note` | Writes the same investigation up for the team: status, proven, assumed, next. |
 | `/explain-change` | Explains a diff, branch or PR as plain text, for a reviewer or for somebody who does not read code. |
@@ -19,8 +20,8 @@ computer. No model is involved, so an answer with nothing wrong costs nothing.
 
 | it looks for | in |
 |---|---|
-| long dashes, keys and tokens, https links that appear nowhere in the conversation | the three writing skills |
-| numbers of three digits or more that appear nowhere in the conversation | replies, notes |
+| long dashes, keys and tokens, https links that appear nowhere in the conversation | `/investigate` and the three writing skills |
+| numbers of three digits or more that appear nowhere in the conversation | investigations, replies, notes |
 | blanks such as `[name]` | replies |
 | more than 200 words, backticks, names from our code such as `row_group` | replies of 40 words or more |
 | an email or shop address | notes |
@@ -149,8 +150,11 @@ that folder, so replace the key as well.
    plugin. This uses your own Claude plan:
 
    ```bash
-   claude plugin eval . --no-publish
+   claude plugin eval . --no-publish --scaffold
    ```
+
+   `--scaffold` lets a case write its own made-up files first. To run the cases of one
+   skill, add for example `--tag investigate`.
 
    The cases are in `evals/`. Everything in them is made up. Keep it that way,
    this repository is public.

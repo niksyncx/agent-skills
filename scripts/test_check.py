@@ -38,6 +38,7 @@ PASSES = {
     "a number worked out from two others": ("note", NOTE.replace("(run log)", "(run log), 50 checked, 1,154 not")),
     "a date": ("reply", "Fixed on 2026-12-26." + FILLER),
     "dash inside a quoted message": ("change", "You may see \"Import stopped \u2014 no SKU (E-40)\"."),
+    "an investigation without a Status line": ("investigate", "Not proven yet.\n\nProven:\n- Run 77001 read 1,204 rows (run log).\n\nNext:\n- Ask the supplier."),
     "dash in code": ("change", "It prints `a \u2014 b` now."),
     "note for the sender below the line": ("reply", "Done." + FILLER + "\n\n---\n`row_group` was wrong. [TODO] tell Aina."),
     "times and percentages": ("reply", "It ran at 2:29pm (14:29:05) and 100% of the rows went in." + FILLER),
@@ -70,6 +71,8 @@ PASSES = {
     "a question back instead of a note": ("note", "Which run is it? The status of the last one is open."),
 }
 STOPS = {
+    "number from nowhere in an investigation": ("investigate", "Proven:\n- Run 77001 read 8,888 rows.", "8,888"),
+    "key in an investigation": ("investigate", "The log has password=Teapot2200blue.", "looks like a key"),
     "long dash": ("change", "The feed stopped \u2014 the token expired.", "line 1: a long dash"),
     "short dash between two sentences": ("change", "The feed stopped \u2013 the token expired.", "a long dash"),
     "key in a log line": ("note", NOTE + "\nLog: api_key=" + "abc123" * 2, "looks like a key"),
