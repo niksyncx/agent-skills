@@ -25,6 +25,7 @@ PASSWORD = r"(?i:\bpass(?:w(?:or)?d)?[\"'`]?(?:\s*=>\s*|=|:\s*(?=[\"']))[\"'`]?[
 FACT_RE = re.compile(r"https?://[^\s)>\]`\"']+|(?<![\w.,/*-])[A-Za-z]{0,6}[-_]?\d(?:[\w,.:/]|-(?![a-z]{2}))*(?!\*)")
 # Not facts to look up: dates and times, which get converted, and 100, as in 100%.
 USUAL_RE = re.compile(r"(?i)\d{4}-\d\d-\d\d(?:T.*)?|\d{1,2}([/.])\d{1,2}\1(?:20)?\d\d|(?:19|20)\d\d|\d{1,2}[:.]\d\d(?::\d\d)?[ap]m|\d{1,2}[:h]\d\d(?::\d\d(?:\.\d+)?)?|100")
+A_BIT_LONG = "words, a bit long. The limit is 200"     # worth telling the user, not worth writing the whole reply twice
 SECTION = r"(?m)^\W*(Status|Proven|Assumed|Next)\b"
 
 
@@ -133,9 +134,9 @@ def problems(kind, answer, transcript):
         shown = re.sub(r"https?://\S+|\S+@\S+|[\w-]+\.(?:csv|tsv|txt|xml|json|xlsx?|zip)\b|" + quoted, blank, body)
         out += [f"line {n}: {w} is a blank. Fill it in or say it in plain words" for n, w in lines_with(r"\[[^\]\n]{2,60}\](?!\()", shown)]
     if kind == "reply" and len(body.split()) >= 40:
-        words = len(body.split())
+        words = len(re.sub(r"(?m)^\s*(?:[-*+]|\d+[.)])\s", "", body).split())     # list markers are not words
         if words > 200:
-            out.append(f"{words} words. The limit is 200")
+            out.append(f"{words} {A_BIT_LONG if words <= 220 else 'words. The limit is 200'}")
         if "`" in body:
             out.append("backticks. A mail client shows them as they are")
         out += [f"line {n}: {w} is a name from our code. Say what it does, or quote it if the customer sees it" for n, w in lines_with(r"\b[a-z]+(?:_[a-z0-9]+)+\b", shown)]
@@ -167,7 +168,7 @@ def main():
     if not found:
         return
     text = "\n".join(f"- {p}" for p in found)
-    if hook.get("stop_hook_active"):
+    if hook.get("stop_hook_active") or all(p.endswith(A_BIT_LONG) for p in found):
         print(json.dumps({"systemMessage": f"Check these yourself before using the text:\n{text}"}))
     else:
         print(f"The rules check found:\n{text}\nFix only these and give the whole text again. Do not mention the check.", file=sys.stderr)

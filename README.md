@@ -23,13 +23,14 @@ computer. No model is involved, so an answer with nothing wrong costs nothing.
 | long dashes, keys and tokens, https links that appear nowhere in the conversation | `/investigate` and the three writing skills |
 | numbers of three digits or more that appear nowhere in the conversation | investigations, replies, notes |
 | blanks such as `[name]` | replies |
-| more than 200 words, backticks, names from our code such as `row_group` | replies of 40 words or more |
+| more than 200 words (list markers do not count), backticks, names from our code such as `row_group` | replies of 40 words or more |
 | an email or shop address | notes |
 | a missing section, a next step without an owner | notes with a Status, Proven, Assumed or Next label |
 | a word without a source, a link that was never opened, no question at the end | `/expert`, with `scripts/check_expert.py` |
 
 If it finds something, Claude gets the list and fixes the answer once. Whatever is
-still open after that is shown to you, and it stops there.
+still open after that is shown to you, and it stops there. A reply of 201 to 220 words is
+not sent back for its length alone, you only see a note.
 
 It checks the first answer Claude finishes after a skill starts, not the rest of
 your session, and not text that Claude puts straight into a command. It cannot read
