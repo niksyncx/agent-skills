@@ -1,0 +1,97 @@
+#!/bin/bash
+# The Lander's checklist, as commands. One pull request at a time.
+#
+#   team-land check 230              brings it up to date, then tests that exact commit
+#   team-land merge 230 <commit>     merges that commit and no other, after the owner's yes
+#
+# The project says what to run in .claude/agent-team.json, read from the main
+# branch, so a pull request can't loosen its own checks:
+#
+#   { "install": "npm ci", "checks": ["npm test", "npm run build"], "merge": "squash" }
+#
+# Everything stops at the first thing that's missing or wrong.
+set -euo pipefail
+
+stop() { echo "team-land: $1" >&2; exit 1; }
+say() { echo "team-land: $1"; }
+
+command=${1:-}; pr=${2:-}
+[[ "$command" =~ ^(check|merge)$ && "$pr" =~ ^[0-9]+$ ]] || { sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
+
+cd "$(git rev-parse --show-toplevel)"
+common=$(git rev-parse --path-format=absolute --git-common-dir)
+[ "$(git rev-parse --path-format=absolute --git-dir)" != "$common" ] || stop "this is the main checkout. Start the Lander with claude --worktree."
+[ -z "$(git status --porcelain)" ] || stop "this worktree has unsaved changes."
+record="$common/agent-team/pr-$pr.json"
+
+base=$(git ls-remote --symref origin HEAD | sed -n 's|^ref: refs/heads/\([^[:space:]]*\).*|\1|p')
+[ -n "$base" ] || stop "couldn't tell which branch is the main one."
+git fetch -q origin "$base"
+main=$(git rev-parse FETCH_HEAD)
+settings=$(git show "$main:.claude/agent-team.json" 2>/dev/null) || stop "$base has no .claude/agent-team.json, so there's nothing to check with. Run /agent-team:setup."
+jq -e '(.checks | type == "array" and length > 0 and all(type == "string" and length > 0)) and ((.merge // "merge") | IN("merge", "squash", "rebase"))' >/dev/null 2>&1 <<<"$settings" ||
+  stop ".claude/agent-team.json needs a list of checks, and merge as merge, squash or rebase."
+
+info=$(gh pr view "$pr" --json state,isDraft,baseRefName,headRefName,headRefOid,isCrossRepository,body,comments,title)
+get() { jq -r "$1" <<<"$info"; }
+branch=$(get .headRefName); head=$(get .headRefOid)
+[ "$(get .state)" = OPEN ] || stop "#$pr isn't open."
+[ "$(get .isDraft)" = false ] || stop "#$pr is still a draft."
+[ "$(get .baseRefName)" = "$base" ] || stop "#$pr doesn't go into $base."
+[ "$(get .isCrossRepository)" = false ] || stop "#$pr comes from a fork. That's for the owner."
+[[ "$branch" =~ ^agent/issue-([0-9]+)- ]] || stop "#$pr is on $branch, which isn't the team's (agent/issue-N-name)."
+issue=${BASH_REMATCH[1]}
+claim=$(get .body | sed -nE 's/^Claim: `?([0-9a-f]{40})`?.*/\1/p' | head -1)
+[ -n "$claim" ] || stop "#$pr doesn't say which claim it's for (a line: Claim: <ID>)."
+[ "$(git ls-remote origin "refs/claims/issue-$issue" | cut -f1)" = "$claim" ] || stop "the claim on #$issue isn't this pull request's any more."
+
+if [ "$command" = merge ]; then
+  want=${3:-}
+  [[ "$want" =~ ^[0-9a-f]{40}$ ]] || stop "which commit? Give the full ID that check printed."
+  [ -f "$record" ] || stop "#$pr hasn't been checked yet."
+  [ "$(jq -r .commit "$record")" = "$want" ] || stop "that isn't the commit that passed."
+  [ "$head" = "$want" ] || stop "#$pr has changed since it was checked. Check it again."
+  [ "$(jq -r .main "$record")" = "$main" ] || stop "$base has moved since the check. Check it again."
+  gh pr merge "$pr" "--$(jq -r '.merge // "merge"' <<<"$settings")" --match-head-commit "$want"
+  say "merged #$pr. When you've seen that it works, run: team-claim release $issue $claim"
+  exit 0
+fi
+
+verdict=$(get '[.comments[].body | capture("^Checker: (?<word>PASS|FAIL) `?(?<commit>[0-9a-f]{40})") | "\(.word) \(.commit)"] | last // ""')
+[ -n "$verdict" ] || stop "no checker has looked at #$pr (a comment starting: Checker: PASS <commit>)."
+read -r word passed <<<"$verdict"
+[ "$word" = PASS ] || stop "the checker's last word on #$pr was FAIL."
+git fetch -q origin "$branch"
+git merge-base --is-ancestor "$passed" "$head" 2>/dev/null || stop "the commit the checker passed isn't in #$pr any more."
+git checkout -q --detach "$head"
+
+# What the pull request changes, whatever the main branch did meanwhile.
+changes() { git diff "$(git merge-base "$main" "$1")" "$1" | git patch-id --verbatim | cut -d' ' -f1; }
+before=$(changes "$passed")
+[ -n "$before" ] || stop "#$pr changes nothing."
+if ! git merge-base --is-ancestor "$main" HEAD; then
+  if ! git merge -q --no-edit -m "Bring $branch up to date with $base" "$main" >/dev/null; then
+    files=$(git diff --name-only --diff-filter=U | tr '\n' ' ')
+    git merge --abort
+    stop "it conflicts with $base in: ${files}Send it back to the Executor."
+  fi
+fi
+[ "$(changes HEAD)" = "$before" ] || stop "the change isn't the one the checker passed. Send it back to the checker."
+
+log=$(mktemp); trap 'rm -f "$log"' EXIT
+run() { say "$1"; bash -c "$1" >"$log" 2>&1 </dev/null || { tail -40 "$log" >&2; stop "that failed."; }; }
+install=$(jq -r '.install // ""' <<<"$settings")
+[ -z "$install" ] || run "$install"
+total=$(jq '.checks | length' <<<"$settings")
+for ((i = 0; i < total; i++)); do run "$(jq -r ".checks[$i]" <<<"$settings")"; done
+[ -z "$(git status --porcelain)" ] || { git status --short >&2; stop "the checks changed files, so the commit isn't what was tested."; }
+
+commit=$(git rev-parse HEAD)
+[ "$commit" = "$head" ] || git push -q origin "HEAD:refs/heads/$branch"
+mkdir -p "$(dirname "$record")"
+jq -n --arg commit "$commit" --arg main "$main" '{commit: $commit, main: $main}' >"$record"
+echo
+echo "Ready to land: #$pr $(get .title)"
+echo "  Commit: $commit"
+echo "  Passed: $(jq -r '.checks | join(", ")' <<<"$settings")"
+echo "  Files:  $(git diff --name-only "$main" HEAD | wc -l | tr -d ' ')"

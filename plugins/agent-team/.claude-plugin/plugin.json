@@ -1,0 +1,14 @@
+{
+  "name": "agent-team",
+  "description": "A small team of agents for one repo: an Engineering Manager claims an issue, an Executor builds it, a Checker tries to break it, and a Lander merges it after your yes. A guard keeps every role off the main branch.",
+  "author": {
+    "name": "Nik Syarul Zaffi"
+  },
+  "keywords": [
+    "agents",
+    "issues",
+    "pull-requests",
+    "review",
+    "merge"
+  ]
+}

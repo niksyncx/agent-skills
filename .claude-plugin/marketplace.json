@@ -19,6 +19,18 @@
         "explain-change",
         "internal-note"
       ]
+    },
+    {
+      "name": "agent-team",
+      "source": "./plugins/agent-team",
+      "description": "A small team of agents that takes an issue to a checked pull request, and merges it after your yes. Installed separately from syncx.",
+      "category": "development",
+      "keywords": [
+        "agents",
+        "issues",
+        "pull-requests",
+        "review"
+      ]
     }
   ]
 }

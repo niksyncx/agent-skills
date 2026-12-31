@@ -65,6 +65,17 @@ In the Claude desktop app: Customize, Plugins, Add marketplace, paste
 
 The scripts need `python3`. Claude Code is the only host these are tested on.
 
+## Agent team, a separate plugin
+
+A small team of agents that takes an issue to a checked pull request, and merges it
+after your yes. It is not part of `syncx`, so you only get it if you install it:
+
+```
+/plugin install agent-team@syncx-agent-skills
+```
+
+[How it works](plugins/agent-team/README.md).
+
 ## Update
 
 Every commit on `master` is a release. The terminal and the desktop app keep
