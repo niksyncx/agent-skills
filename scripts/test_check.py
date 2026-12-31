@@ -41,6 +41,7 @@ PASSES = {
     "an investigation without a Status line": ("investigate", "Not proven yet.\n\nProven:\n- Run 77001 read 1,204 rows (run log).\n\nNext:\n- Ask the supplier."),
     "dash in code": ("change", "It prints `a \u2014 b` now."),
     "note for the sender below the line": ("reply", "Done." + FILLER + "\n\n---\n`row_group` was wrong. [TODO] tell Aina."),
+    "200 words in a list": ("reply", "- word word\n1. word word\n" * 50),
     "times and percentages": ("reply", "It ran at 2:29pm (14:29:05) and 100% of the rows went in." + FILLER),
     "a supplier's server": ("note", NOTE + "\nThe file comes from files.example.com, pass: 12 checks."),
     "a masked code": ("reply", "It is about LO-03-****-00016-00 and ****-777." + FILLER),
@@ -95,7 +96,8 @@ STOPS = {
     "link from nowhere": ("reply", "See https://example.com/other.", "https://example.com/other"),
     "problem next to a short quote": ("reply", "They wrote:\n\n> Where is it?\n\nSet `mode`." + FILLER, "backticks"),
     "dash in a quoted reply": ("reply", "Here:\n\n> Done \u2014 finally." + FILLER, "a long dash"),
-    "too long": ("reply", "word " * 201, "201 words"),
+    "too long": ("reply", "word " * 221, "221 words"),
+    "a bit long, next to something that must be fixed": ("reply", "Hi [name], " + "word " * 205, "207 words"),
     "backticks": ("reply", "Set `mode`." + FILLER, "backticks"),
     "name from our code": ("reply", "The row_group setting was wrong." + FILLER, "row_group is a name from our code"),
     "column the customer sees, not quoted": ("reply", "Your stock_qty column is empty." + FILLER, "or quote it"),
@@ -131,11 +133,14 @@ for name, (kind, answer, want) in STOPS.items():
 p = run("reply", "Run 77002 failed.", active=True)
 if p.returncode or "77002" not in json.loads(p.stdout or "{}").get("systemMessage", ""):
     failed.append(f"second round: must end the turn and tell the user, got {p.returncode} {p.stdout}")
+p = run("reply", "word " * 220)
+if p.returncode or "220 words" not in json.loads(p.stdout or "{}").get("systemMessage", ""):
+    failed.append(f"a bit long: must tell the user and not ask for a rewrite, got {p.returncode} {p.stdout}{p.stderr}")
 p = run("reply", "Run 77002 failed.", transcript=False)
 if p.returncode or p.stderr:
     failed.append(f"no transcript: numbers cannot be compared, so nothing to say, got {p.returncode} {p.stderr}")
 
-total = len(PASSES) + len(STOPS) + 2
+total = len(PASSES) + len(STOPS) + 3
 print("\n".join(failed))
 print(f"{total - len(failed)} of {total} checks passed")
 sys.exit(bool(failed))
